@@ -4,20 +4,12 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-DECLARE
-  new_role public.app_role;
 BEGIN
   INSERT INTO public.profiles (id, display_name)
   VALUES (NEW.id, COALESCE(NEW.raw_user_meta_data ->> 'full_name', NEW.raw_user_meta_data ->> 'name'))
   ON CONFLICT (id) DO NOTHING;
 
-  IF lower(COALESCE(NEW.email, '')) = lower('msms5476mmmm@gmail.com') THEN
-    new_role := 'super_admin'::public.app_role;
-  ELSE
-    new_role := 'employee'::public.app_role;
-  END IF;
-
-  INSERT INTO public.user_roles (user_id, role) VALUES (NEW.id, new_role)
+  INSERT INTO public.user_roles (user_id, role) VALUES (NEW.id, 'employee'::public.app_role)
   ON CONFLICT (user_id, role) DO NOTHING;
 
   IF NEW.email IS NOT NULL AND NEW.email_confirmed_at IS NOT NULL THEN
