@@ -19,8 +19,10 @@ RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
   SELECT EXISTS (
-    SELECT 1 FROM public.user_roles
-    WHERE user_id = _user_id AND role = _role
+    SELECT 1 FROM public.user_roles AS ur
+    WHERE ur.user_id = _user_id
+      AND ur.role = _role
+      AND (to_jsonb(ur) ->> 'deleted_at') IS NULL
   );
 $$;
 REVOKE EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) FROM PUBLIC, anon;
@@ -657,20 +659,12 @@ GRANT EXECUTE ON FUNCTION public.capture_audit_log() TO service_role;
 CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
-DECLARE
-  new_role public.app_role;
 BEGIN
   INSERT INTO public.profiles (id, display_name)
   VALUES (NEW.id, COALESCE(NEW.raw_user_meta_data ->> 'full_name', NEW.raw_user_meta_data ->> 'name'))
   ON CONFLICT (id) DO NOTHING;
 
-  IF lower(COALESCE(NEW.email, '')) = lower('msms5476mmmm@gmail.com') THEN
-    new_role := 'super_admin'::public.app_role;
-  ELSE
-    new_role := 'employee'::public.app_role;
-  END IF;
-
-  INSERT INTO public.user_roles (user_id, role) VALUES (NEW.id, new_role)
+  INSERT INTO public.user_roles (user_id, role) VALUES (NEW.id, 'employee'::public.app_role)
   ON CONFLICT (user_id, role) DO NOTHING;
   RETURN NEW;
 END;
@@ -777,10 +771,7 @@ FROM auth.users AS u
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.user_roles (user_id, role)
 SELECT u.id,
-  CASE WHEN lower(COALESCE(u.email, '')) = lower('msms5476mmmm@gmail.com')
-       THEN 'super_admin'::public.app_role
-       ELSE 'employee'::public.app_role
-  END
+  'employee'::public.app_role
 FROM auth.users AS u
 ON CONFLICT (user_id, role) DO NOTHING;
 
